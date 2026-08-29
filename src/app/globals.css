@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f7f6f3;
+  --surface: #ffffff;
+  --foreground: #1c1c1a;
+  --muted: #6b6a63;
+  --border: #d8d6cf;
+  --accent: #003893;
+  --accent-foreground: #ffffff;
+
+  /* Flag of Nepal */
+  --nepal-crimson: #dc143c;
+  --nepal-blue: #003893;
+  --nepal-white: #ffffff;
+  --nepal-green: #1e7e34;
+
+  --status-missing-bg: #fbeee0;
+  --status-missing-fg: #8a4b12;
+  --status-missing-border: #e3b57e;
+
+  --status-found-bg: #e6f2e6;
+  --status-found-fg: #1e5e2b;
+  --status-found-border: #9bcfa2;
+
+  --status-deceased-bg: #fbe6e6;
+  --status-deceased-fg: #9c1c1c;
+  --status-deceased-border: #e8a3a3;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-nepal-crimson: var(--nepal-crimson);
+  --color-nepal-blue: var(--nepal-blue);
+  --color-nepal-green: var(--nepal-green);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+.nepal-flag-bar {
+  height: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--nepal-crimson) 0%,
+    var(--nepal-crimson) 50%,
+    var(--nepal-blue) 50%,
+    var(--nepal-blue) 100%
+  );
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid;
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status-missing {
+  background: var(--status-missing-bg);
+  color: var(--status-missing-fg);
+  border-color: var(--status-missing-border);
+}
+
+.status-found {
+  background: var(--status-found-bg);
+  color: var(--status-found-fg);
+  border-color: var(--status-found-border);
+}
+
+.status-deceased {
+  background: var(--status-deceased-bg);
+  color: var(--status-deceased-fg);
+  border-color: var(--status-deceased-border);
+}
+
+.input {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  background: #fff;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.9rem;
+  font-weight: normal;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.btn-approve,
+.btn-reject {
+  border-radius: 0.25rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  border: 1px solid;
+}
+
+.btn-approve {
+  background: var(--status-found-bg);
+  color: var(--status-found-fg);
+  border-color: var(--status-found-border);
+}
+
+.btn-reject {
+  background: var(--status-deceased-bg);
+  color: var(--status-deceased-fg);
+  border-color: var(--status-deceased-border);
+}

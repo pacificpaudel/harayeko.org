@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+npm-debug.log*
+
+# Regenerated inside the image (see Dockerfile) so the build is
+# self-contained regardless of what's on the host.
+public/uploads
+public/models
+src/generated

@@ -1,0 +1,190 @@
+// Missing & Found Persons Portal — MVP data model
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PersonStatus {
+  MISSING
+  FOUND
+  DECEASED
+}
+
+enum ModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MatchStatus {
+  PENDING_REVIEW
+  CONFIRMED
+  REJECTED
+}
+
+enum FlagTargetType {
+  PERSON
+  NOTE
+}
+
+enum FlagStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+// A person report: someone currently missing, or the same record once
+// updated to Found / Deceased. Status changes are additive (see StatusEvent)
+// rather than overwriting history.
+model Person {
+  id          String            @id @default(cuid())
+  fullName    String
+  age         Int?
+  gender      String?
+  photoUrl    String?
+  // Face descriptor (128-d vector from face-api.js) stored as JSON for
+  // AI-assisted matching against found-person photos. Never used to
+  // auto-confirm identity or infer death — see MatchSuggestion.
+  faceDescriptor Json?
+
+  lastKnownLocation String?
+  lastSeenDate      DateTime?
+  description        String?
+  additionalInfo      String?
+  // Contact/authority info is intentionally NOT surfaced on the public
+  // detail page — kept for moderators only. See privacy requirements.
+  contactInfo         String?
+
+  status            PersonStatus      @default(MISSING)
+  // Deceased status must be human-verified; AI can never set this directly.
+  deceasedVerifiedBy String?
+  deceasedVerifiedAt DateTime?
+
+  moderationStatus  ModerationStatus  @default(PENDING)
+  isDemo            Boolean           @default(false)
+
+  submittedByIp     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  notes         Note[]
+  statusEvents  StatusEvent[]
+  flags         Flag[]
+  matchSuggestions MatchSuggestion[] @relation("MatchedPerson")
+  foundReports  FoundReport[]        @relation("LinkedPerson")
+
+  @@index([status])
+  @@index([moderationStatus])
+  @@index([fullName])
+  @@index([lastKnownLocation])
+}
+
+// A community submission reporting that someone has been found. Not a
+// Person record itself — it may reference / suggest a match to one.
+model FoundReport {
+  id               String           @id @default(cuid())
+  photoUrl         String?
+  faceDescriptor   Json?
+  approxAge        Int?
+  gender           String?
+  // Self-reported by the finder — "ALIVE" or "DECEASED". Purely informational
+  // for moderator review; never auto-applied to a linked Person's status,
+  // which still requires human verification (see Person.deceasedVerifiedBy).
+  personCondition  String?
+  approxLocation   String?
+  foundAt          DateTime?
+  description      String?
+  notes            String?
+  // Contact info of the finder — moderators only, same privacy rule as
+  // Person.contactInfo. Never surfaced on any public page.
+  contactInfo      String?
+
+  linkedPersonId   String?
+  linkedPerson     Person?          @relation("LinkedPerson", fields: [linkedPersonId], references: [id])
+
+  moderationStatus ModerationStatus @default(PENDING)
+  submittedByIp    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  matchSuggestions MatchSuggestion[]
+
+  @@index([moderationStatus])
+}
+
+// An AI-generated candidate match between a found-person photo and an
+// existing missing-person record. Always a suggestion — never a
+// confirmation. Admin review changes its status.
+model MatchSuggestion {
+  id            String      @id @default(cuid())
+  foundReportId String
+  foundReport   FoundReport @relation(fields: [foundReportId], references: [id], onDelete: Cascade)
+  personId      String
+  person        Person      @relation("MatchedPerson", fields: [personId], references: [id], onDelete: Cascade)
+
+  similarity    Float // 0-100, cosine similarity expressed as a percentage
+  status        MatchStatus @default(PENDING_REVIEW)
+  reviewedBy    String?
+  reviewedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([foundReportId])
+  @@index([personId])
+  @@index([status])
+}
+
+// Chronological, immutable history of status changes for a person record.
+model StatusEvent {
+  id        String       @id @default(cuid())
+  personId  String
+  person    Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  status    PersonStatus
+  note      String?
+  // "system" for auto-created events (e.g. report submitted), or an admin
+  // identifier for verified/manual changes.
+  actor     String       @default("system")
+  createdAt DateTime     @default(now())
+
+  @@index([personId])
+}
+
+// Community-submitted notes/updates on a person's public page.
+model Note {
+  id               String           @id @default(cuid())
+  personId         String
+  person           Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
+  text             String
+  photoUrl         String?
+  moderationStatus ModerationStatus @default(APPROVED)
+  submittedByIp    String?
+  createdAt        DateTime         @default(now())
+
+  flags Flag[]
+
+  @@index([personId])
+  @@index([moderationStatus])
+}
+
+// Abuse/flag reports against a person record or a note.
+model Flag {
+  id         String         @id @default(cuid())
+  targetType FlagTargetType
+  personId   String?
+  person     Person?        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  noteId     String?
+  note       Note?          @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  reason     String
+  status     FlagStatus     @default(OPEN)
+  submittedByIp String?
+  createdAt  DateTime       @default(now())
+
+  @@index([status])
+}
