@@ -1,12 +1,18 @@
 // Missing & Found Persons Portal — MVP data model
 
+// Prisma is pinned to 6.19 (not the 7.x line the rest of this project's
+// tooling otherwise uses) because MongoDB isn't supported on Prisma ORM 7
+// yet — see https://pris.ly/d/mongodb. Revisit this pin once 7.x adds
+// MongoDB support. The classic "prisma-client-js" generator (not the newer
+// "prisma-client" one) is required on 6.x.
 generator client {
-  provider = "prisma-client"
+  provider = "prisma-client-js"
   output   = "../src/generated/prisma"
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
 }
 
 enum PersonStatus {
@@ -42,7 +48,7 @@ enum FlagStatus {
 // updated to Found / Deceased. Status changes are additive (see StatusEvent)
 // rather than overwriting history.
 model Person {
-  id          String            @id @default(cuid())
+  id          String            @id @default(cuid()) @map("_id")
   fullName    String
   age         Int?
   gender      String?
@@ -88,7 +94,7 @@ model Person {
 // A community submission reporting that someone has been found. Not a
 // Person record itself — it may reference / suggest a match to one.
 model FoundReport {
-  id               String           @id @default(cuid())
+  id               String           @id @default(cuid()) @map("_id")
   photoUrl         String?
   faceDescriptor   Json?
   approxAge        Int?
@@ -117,13 +123,14 @@ model FoundReport {
   matchSuggestions MatchSuggestion[]
 
   @@index([moderationStatus])
+  @@index([linkedPersonId])
 }
 
 // An AI-generated candidate match between a found-person photo and an
 // existing missing-person record. Always a suggestion — never a
 // confirmation. Admin review changes its status.
 model MatchSuggestion {
-  id            String      @id @default(cuid())
+  id            String      @id @default(cuid()) @map("_id")
   foundReportId String
   foundReport   FoundReport @relation(fields: [foundReportId], references: [id], onDelete: Cascade)
   personId      String
@@ -143,7 +150,7 @@ model MatchSuggestion {
 
 // Chronological, immutable history of status changes for a person record.
 model StatusEvent {
-  id        String       @id @default(cuid())
+  id        String       @id @default(cuid()) @map("_id")
   personId  String
   person    Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
   status    PersonStatus
@@ -158,7 +165,7 @@ model StatusEvent {
 
 // Community-submitted notes/updates on a person's public page.
 model Note {
-  id               String           @id @default(cuid())
+  id               String           @id @default(cuid()) @map("_id")
   personId         String
   person           Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
   text             String
@@ -175,7 +182,7 @@ model Note {
 
 // Abuse/flag reports against a person record or a note.
 model Flag {
-  id         String         @id @default(cuid())
+  id         String         @id @default(cuid()) @map("_id")
   targetType FlagTargetType
   personId   String?
   person     Person?        @relation(fields: [personId], references: [id], onDelete: Cascade)
@@ -187,4 +194,6 @@ model Flag {
   createdAt  DateTime       @default(now())
 
   @@index([status])
+  @@index([personId])
+  @@index([noteId])
 }

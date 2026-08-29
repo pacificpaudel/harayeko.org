@@ -15,7 +15,10 @@ action (`src/app/api/admin/matches/[id]/route.ts`).
 ## Stack
 
 - Next.js 16 (App Router) + Tailwind CSS 4
-- PostgreSQL via Prisma 7 (driver adapter: `@prisma/adapter-pg`)
+- MongoDB (hosted on MongoDB Atlas) via Prisma. Pinned to **Prisma 6.19** — not the 7.x line used
+  elsewhere in the Next.js/npm ecosystem right now — because MongoDB isn't supported on Prisma ORM
+  7 yet (see the comment in `prisma/schema.prisma`). No local database service; every environment
+  (dev, Docker, production) points at the same Atlas cluster via `DATABASE_URL`.
 - Cloudflare R2 (S3-compatible) for photo storage, with automatic fallback to local disk
   (`public/uploads`) when R2 credentials aren't configured
 - Cloudflare Turnstile for CAPTCHA
@@ -23,35 +26,48 @@ action (`src/app/api/admin/matches/[id]/route.ts`).
   API or cost
 - Signed-cookie session (via `jose`) gating a single shared admin password — no user accounts
 
-## Option A: run everything in Docker
+## Database: MongoDB Atlas
 
-`docker-compose.yml` defines two services: `db` (Postgres) and `app` (the Next.js app itself,
-built from `Dockerfile`). The app container runs `prisma migrate deploy` automatically on
-startup, then `next start`.
+There is no local database container. Set up a cluster once, then every environment (your machine,
+Docker, production) uses the same `DATABASE_URL`:
+
+1. Create a free cluster at https://cloud.mongodb.com.
+2. Under **Network Access**, add your IP (or `0.0.0.0/0` if this runs somewhere with a dynamic IP,
+   e.g. most PaaS hosts).
+3. Under **Database Access**, create a database user.
+4. Get the connection string from **Connect > Drivers**, add a database name to the path (e.g.
+   `.../missing_found?retryWrites=true&w=majority`), and set it as `DATABASE_URL` in `.env`.
+5. Push the schema (creates collections + indexes; MongoDB has no migration history, so this
+   replaces `prisma migrate`):
+   ```bash
+   npx prisma db push
+   ```
+
+If `prisma db push` fails with `invalid peer certificate: UnknownIssuer` on Windows, antivirus
+HTTPS/SSL scanning (Avast, and similar tools) is intercepting the TLS connection with its own
+certificate, which Prisma's Rust engine doesn't trust even though Windows does. Disable HTTPS
+scanning (or exclude `node.exe` and `node_modules/@prisma/engines/schema-engine-windows.exe`) in
+your antivirus and retry.
+
+## Run everything in Docker
 
 ```bash
 docker compose up -d --build
 ```
 
 Then open http://localhost:3000. Uploaded photos (local-storage fallback) persist in the
-`uploads_data` volume; Postgres data persists in `db_data`. `db`'s port 5432 is also published to
-the host, so you can seed demo people from your machine (uses `DATABASE_URL` from `.env`, which
-already points at `localhost:5432`):
-
-```bash
-npm run db:seed
-```
+`uploads_data` volume. The container runs `prisma db push` automatically on startup (syncing
+collections/indexes to Atlas), then `next start`.
 
 Rebuild after code changes with `docker compose up -d --build app`. Logs: `docker compose logs -f app`.
 
-## Option B: run the app on the host, Postgres in Docker
+## Run on the host without Docker
 
 ```bash
 npm install
-npm run setup:models      # downloads face-api.js model weights into public/models (~7MB, gitignored)
-docker compose up -d db   # starts local Postgres on :5432 (skip the app container)
-npx prisma migrate dev    # applies the schema
-npm run db:seed           # inserts clearly-labeled demo people
+npm run setup:models   # downloads face-api.js model weights into public/models (~7MB, gitignored)
+npx prisma db push     # syncs collections/indexes to your Atlas cluster
+npm run db:seed        # inserts clearly-labeled demo people
 npm run dev
 ```
 
@@ -60,15 +76,15 @@ Then open http://localhost:3000. Admin moderation queue is at `/admin` (password
 
 ## Environment variables
 
-See `.env.example`. A working `.env` with local-dev defaults (Turnstile test keys, local Postgres,
-local-disk photo storage) is already checked out so the app runs immediately. Before deploying:
+See `.env.example`. Before running:
 
+- Set `DATABASE_URL` per the MongoDB Atlas section above.
 - Set a strong `ADMIN_PASSWORD` and `SESSION_SECRET`.
 - Get real Turnstile keys at https://dash.cloudflare.com/?to=/:account/turnstile and set
-  `TURNSTILE_SITE_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`.
+  `TURNSTILE_SITE_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` (test keys work
+  for local dev).
 - Create an R2 bucket + API token and set the `R2_*` variables — otherwise uploads are written to
   `public/uploads` on the server's local disk, which doesn't survive redeploys on most hosts.
-- Point `DATABASE_URL` at a real Postgres instance (Cloudflare Hyperdrive, Supabase, RDS, etc).
 
 ## What's implemented
 

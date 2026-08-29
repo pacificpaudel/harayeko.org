@@ -23,7 +23,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Placeholder so `next build` (App Router requires a DB-shaped env at
 # type-check time for some routes) doesn't need a live database.
-ENV DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"
+ENV DATABASE_URL="mongodb://placeholder:placeholder@localhost:27017/placeholder"
 RUN npx prisma generate
 RUN npm run setup:models
 RUN npm run build
@@ -51,4 +51,6 @@ RUN mkdir -p public/uploads && chown -R nextjs:nodejs public/uploads
 USER nextjs
 
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma migrate deploy && npm run start"]
+# MongoDB has no migration history to "deploy" — `db push` syncs the
+# collection/index shape straight from schema.prisma on every boot.
+CMD ["sh", "-c", "npx prisma db push --skip-generate && npm run start"]

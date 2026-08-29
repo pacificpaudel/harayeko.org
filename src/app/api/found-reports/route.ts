@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
       where: {
         moderationStatus: "APPROVED",
         status: "MISSING",
-        faceDescriptor: { not: Prisma.DbNull },
+        faceDescriptor: { not: null },
       },
       select: { id: true, fullName: true, photoUrl: true, faceDescriptor: true },
     });

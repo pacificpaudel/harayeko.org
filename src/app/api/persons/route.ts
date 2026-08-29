@@ -161,7 +161,7 @@ export async function POST(req: NextRequest) {
     const candidates = await prisma.foundReport.findMany({
       where: {
         moderationStatus: "APPROVED",
-        faceDescriptor: { not: Prisma.DbNull },
+        faceDescriptor: { not: null },
       },
       select: { id: true, photoUrl: true, faceDescriptor: true },
     });

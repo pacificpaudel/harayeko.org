@@ -7,7 +7,6 @@ import {
   NoFaceDetectedError,
   MATCH_SUGGESTION_THRESHOLD,
 } from "@/lib/face-matching";
-import { Prisma } from "@/generated/prisma/client";
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req.headers);
@@ -40,7 +39,7 @@ export async function POST(req: NextRequest) {
   const candidates = await prisma.person.findMany({
     where: {
       moderationStatus: "APPROVED",
-      faceDescriptor: { not: Prisma.DbNull },
+      faceDescriptor: { not: null },
     },
     select: { id: true, fullName: true, photoUrl: true, status: true, faceDescriptor: true },
   });

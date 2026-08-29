@@ -2,12 +2,10 @@
 // development. All seeded people are clearly marked isDemo: true and use
 // placeholder avatar images — never real individuals.
 import "dotenv/config";
-import { PrismaClient } from "../src/generated/prisma/client.ts";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client";
 import { extractFaceDescriptor } from "../src/lib/face-matching.ts";
 
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
-const prisma = new PrismaClient({ adapter });
+const prisma = new PrismaClient();
 
 async function fetchFaceDescriptor(photoUrl: string): Promise<number[] | undefined> {
   try {
