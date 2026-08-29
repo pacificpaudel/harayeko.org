@@ -38,7 +38,6 @@ export default async function HomePage({
       lastSeenDate: true,
       description: true,
       status: true,
-      isDemo: true,
       createdAt: true,
     },
   });

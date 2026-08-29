@@ -56,7 +56,6 @@ export async function GET(req: NextRequest) {
       lastSeenDate: true,
       description: true,
       status: true,
-      isDemo: true,
       createdAt: true,
     },
   });

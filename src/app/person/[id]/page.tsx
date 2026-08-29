@@ -39,11 +39,6 @@ export default async function PersonDetailPage({ params }: { params: Promise<{ i
         <div className="flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold">{person.fullName}</h1>
-            {person.isDemo && (
-              <span className="rounded bg-[var(--background)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--muted)]">
-                Demo data
-              </span>
-            )}
           </div>
           <div className="mt-2">
             <StatusBadge status={person.status} />

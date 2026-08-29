@@ -11,7 +11,6 @@ type PersonCardData = {
   lastSeenDate: Date | string | null;
   description: string | null;
   status: string;
-  isDemo?: boolean;
   createdAt: Date | string;
 };
 
@@ -38,11 +37,6 @@ export default function PersonCard({ person }: { person: PersonCardData }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold">{person.fullName}</h3>
-          {person.isDemo && (
-            <span className="rounded bg-[var(--background)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--muted)]">
-              Demo data
-            </span>
-          )}
           <StatusBadge status={person.status} />
         </div>
         <p className="mt-1 text-sm text-[var(--muted)]">
