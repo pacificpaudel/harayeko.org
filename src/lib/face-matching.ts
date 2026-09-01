@@ -1,6 +1,7 @@
 import path from "node:path";
 import { Canvas, Image, ImageData, loadImage } from "canvas";
 import * as faceapi from "face-api.js";
+import sharp from "sharp";
 
 // face-api.js was built for the browser; monkey-patch it with node-canvas
 // so face detection/recognition can run server-side during report review.
@@ -36,7 +37,10 @@ export class NoFaceDetectedError extends Error {}
  */
 export async function extractFaceDescriptor(buffer: Buffer): Promise<number[]> {
   await loadModels();
-  const image = await loadImage(buffer);
+  // node-canvas (Cairo) can't decode WebP, a format the upload form accepts,
+  // so re-encode every upload to PNG first regardless of its source format.
+  const normalized = await sharp(buffer).png().toBuffer();
+  const image = await loadImage(normalized);
 
   const detection = await faceapi
     // @ts-expect-error - node-canvas Image is compatible with face-api.js's expected input at runtime

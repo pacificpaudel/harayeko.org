@@ -6,8 +6,18 @@ export async function GET() {
   const unauthorized = await requireAdmin();
   if (unauthorized) return unauthorized;
 
-  const [pendingPersons, pendingFoundReports, pendingMatches, openFlags, pendingNotes, allPersons] =
-    await Promise.all([
+  const [
+    pendingPersons,
+    pendingFoundReports,
+    pendingMatches,
+    openFlags,
+    pendingNotes,
+    allPersons,
+    pendingLostItems,
+    pendingFoundItemReports,
+    pendingItemClaims,
+    payoutsOwed,
+  ] = await Promise.all([
       prisma.person.findMany({
         where: { moderationStatus: "PENDING" },
         orderBy: { createdAt: "asc" },
@@ -48,6 +58,26 @@ export async function GET() {
           updatedAt: true,
         },
       }),
+      prisma.lostItem.findMany({
+        where: { moderationStatus: "PENDING" },
+        orderBy: { createdAt: "asc" },
+        include: { payments: { where: { kind: "REPORT_FEE" } } },
+      }),
+      prisma.foundItemReport.findMany({
+        where: { moderationStatus: "PENDING" },
+        orderBy: { createdAt: "asc" },
+        include: { linkedLostItem: true },
+      }),
+      prisma.itemClaim.findMany({
+        where: { status: "PENDING_VERIFICATION" },
+        orderBy: { createdAt: "asc" },
+        include: { lostItem: true, foundReport: true },
+      }),
+      prisma.itemPayment.findMany({
+        where: { kind: "REWARD_SETTLEMENT", status: "PAID", finderPayoutStatus: "OWED" },
+        orderBy: { createdAt: "asc" },
+        include: { lostItem: true, itemClaim: { include: { foundReport: true } } },
+      }),
     ]);
 
   return NextResponse.json({
@@ -57,5 +87,9 @@ export async function GET() {
     openFlags,
     pendingNotes,
     allPersons,
+    pendingLostItems,
+    pendingFoundItemReports,
+    pendingItemClaims,
+    payoutsOwed,
   });
 }

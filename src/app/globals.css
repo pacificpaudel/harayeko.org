@@ -26,6 +26,9 @@
   --status-deceased-bg: #fbe6e6;
   --status-deceased-fg: #9c1c1c;
   --status-deceased-border: #e8a3a3;
+
+  --lost-found-bg: #fdf0c4;
+  --lost-found-border: #e0b84b;
 }
 
 @theme inline {
@@ -126,4 +129,11 @@ body {
   background: var(--status-deceased-bg);
   color: var(--status-deceased-fg);
   border-color: var(--status-deceased-border);
+}
+
+.lost-found-bg {
+  background: var(--lost-found-bg);
+  border: 1px solid var(--lost-found-border);
+  border-radius: 0.5rem;
+  padding: 1.25rem;
 }

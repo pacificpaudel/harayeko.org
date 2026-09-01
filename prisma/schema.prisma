@@ -48,6 +48,35 @@ enum FlagStatus {
   DISMISSED
 }
 
+enum LostItemStatus {
+  LOST
+  RETURNED
+}
+
+enum ItemClaimStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+enum ItemPaymentKind {
+  REPORT_FEE
+  REWARD_SETTLEMENT
+}
+
+enum ItemPaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum FinderPayoutStatus {
+  NOT_APPLICABLE
+  OWED
+  PAID
+}
+
 // A person report: someone currently missing, or the same record once
 // updated to Found / Deceased. Status changes are additive (see StatusEvent)
 // rather than overwriting history.
@@ -200,4 +229,156 @@ model Flag {
   @@index([status])
   @@index([personId])
   @@index([noteId])
+}
+
+// A lost-item report. Mirrors Person's shape for the items side of the
+// platform. A flat report fee (see REPORT_FEE_NPR in item-fees.ts) is
+// charged for every LostItem via Stripe, regardless of whether a reward is
+// offered (see ItemPayment).
+model LostItem {
+  id       String @id @default(cuid()) @map("_id")
+  itemName String
+  category String
+  color    String?
+  // Either description or photoUrl must be present — enforced at the API
+  // layer (validation.ts/lost-items route), not by the schema, since it's
+  // an either/or requirement rather than a fixed-field requirement.
+  description String?
+  photoUrl    String?
+  // Visual-similarity feature vector for photoUrl, computed at submission
+  // time — see item-image-matching.ts. Absent when there's no photo.
+  imageEmbedding Json?
+
+  lastSeenLocation String?
+  lastSeenDate     DateTime?
+
+  // Reward offered for the item's safe return, in whole NPR. Optional —
+  // absence means no reward, only the flat report fee applies.
+  rewardAmountNpr Int?
+
+  // Contact info of the person who lost the item — moderators only, never
+  // surfaced on any public page. Same privacy rule as Person.contactInfo.
+  contactInfo String
+
+  status LostItemStatus @default(LOST)
+
+  moderationStatus ModerationStatus @default(PENDING)
+  isDemo           Boolean          @default(false)
+
+  // Secret, shown once on the post-submission page. The only way — since
+  // there are no accounts — for the reporter to later reach their private
+  // "confirm return" page and release any reward payment.
+  verificationToken String @unique
+
+  submittedByIp String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  foundReports FoundItemReport[] @relation("LinkedLostItem")
+  claims       ItemClaim[]
+  payments     ItemPayment[]
+
+  @@index([status])
+  @@index([moderationStatus])
+  @@index([category])
+  @@index([lastSeenLocation])
+}
+
+// A community submission reporting that an item has been found. Not a
+// LostItem record itself — it may reference / claim a match to one.
+model FoundItemReport {
+  id       String @id @default(cuid()) @map("_id")
+  itemName String?
+  category String?
+  color    String?
+
+  description String?
+  photoUrl    String?
+
+  foundLocation String?
+  foundAt       DateTime?
+
+  // Contact info of the finder — moderators (and the matched LostItem's
+  // reporter, via their private token-gated manage page) only.
+  contactInfo String
+
+  linkedLostItemId String?
+  linkedLostItem   LostItem? @relation("LinkedLostItem", fields: [linkedLostItemId], references: [id])
+
+  moderationStatus ModerationStatus @default(PENDING)
+  submittedByIp    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  claims ItemClaim[]
+
+  @@index([moderationStatus])
+  @@index([linkedLostItemId])
+}
+
+// Links one LostItem to one FoundItemReport — created automatically when a
+// found-item report is linked to a lost item. Verification (the reporter
+// confirming they physically got the item back) moves this from
+// PENDING_VERIFICATION to VERIFIED, which is what triggers the reward
+// Stripe checkout (see ItemPayment) and flips LostItem.status to RETURNED.
+model ItemClaim {
+  id String @id @default(cuid()) @map("_id")
+
+  lostItemId String
+  lostItem   LostItem @relation(fields: [lostItemId], references: [id], onDelete: Cascade)
+
+  foundReportId String
+  foundReport   FoundItemReport @relation(fields: [foundReportId], references: [id], onDelete: Cascade)
+
+  status     ItemClaimStatus @default(PENDING_VERIFICATION)
+  verifiedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  // Not a strict 1:1 (see ItemPayment.itemClaimId) — REPORT_FEE payments
+  // never have a claim, and MongoDB's default unique index rejects more
+  // than one document with a missing/null indexed field, so itemClaimId
+  // isn't @unique. Application logic (confirm-return only fires once per
+  // claim, gated on claim.status) keeps this effectively one-to-one.
+  payments ItemPayment[]
+
+  @@index([lostItemId])
+  @@index([foundReportId])
+  @@index([status])
+}
+
+// One row per Stripe Checkout Session involved in the items flow: either
+// the flat report fee (always) or a reward settlement (only when a
+// claim is verified and the LostItem has a reward). Stripe can't pay out to
+// Nepal-based bank accounts, so finderPayoutStatus tracks the finder's 90%
+// share as a manual, off-platform payout admins mark once sent.
+model ItemPayment {
+  id   String           @id @default(cuid()) @map("_id")
+  kind ItemPaymentKind
+
+  lostItemId String?
+  lostItem   LostItem? @relation(fields: [lostItemId], references: [id], onDelete: Cascade)
+
+  itemClaimId String?
+  itemClaim   ItemClaim? @relation(fields: [itemClaimId], references: [id], onDelete: Cascade)
+
+  amountNpr      Int
+  platformFeeNpr Int
+  finderPayoutNpr Int?
+
+  finderPayoutStatus FinderPayoutStatus @default(NOT_APPLICABLE)
+
+  stripeCheckoutSessionId String  @unique
+  stripePaymentIntentId   String?
+
+  status ItemPaymentStatus @default(PENDING)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([lostItemId])
+  @@index([itemClaimId])
+  @@index([status])
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import StatusBadge from "@/components/StatusBadge";
+import { REPORT_FEE_NPR } from "@/lib/item-fees";
 
 type Person = {
   id: string;
@@ -60,6 +61,51 @@ type Note = {
   person: { fullName: string };
 };
 
+type LostItem = {
+  id: string;
+  itemName: string;
+  category: string;
+  color: string | null;
+  photoUrl: string | null;
+  description: string | null;
+  lastSeenLocation: string | null;
+  lastSeenDate: string | null;
+  rewardAmountNpr: number | null;
+  contactInfo: string | null;
+  createdAt: string;
+  payments: { status: string }[];
+};
+
+type FoundItemReport = {
+  id: string;
+  itemName: string | null;
+  category: string | null;
+  color: string | null;
+  photoUrl: string | null;
+  description: string | null;
+  foundLocation: string | null;
+  contactInfo: string | null;
+  createdAt: string;
+  linkedLostItem: { id: string; itemName: string } | null;
+};
+
+type ItemClaim = {
+  id: string;
+  status: string;
+  createdAt: string;
+  lostItem: { id: string; itemName: string; rewardAmountNpr: number | null; contactInfo: string | null };
+  foundReport: { id: string; itemName: string | null; contactInfo: string | null };
+};
+
+type PayoutOwed = {
+  id: string;
+  amountNpr: number;
+  platformFeeNpr: number;
+  finderPayoutNpr: number | null;
+  lostItem: { itemName: string } | null;
+  itemClaim: { foundReport: { contactInfo: string | null } } | null;
+};
+
 type QueueData = {
   pendingPersons: Person[];
   pendingFoundReports: FoundReport[];
@@ -67,6 +113,10 @@ type QueueData = {
   openFlags: Flag[];
   pendingNotes: Note[];
   allPersons: Person[];
+  pendingLostItems: LostItem[];
+  pendingFoundItemReports: FoundItemReport[];
+  pendingItemClaims: ItemClaim[];
+  payoutsOwed: PayoutOwed[];
 };
 
 const TABS = [
@@ -76,6 +126,9 @@ const TABS = [
   { key: "notes", label: "Notes" },
   { key: "flags", label: "Flags" },
   { key: "all", label: "All Records" },
+  { key: "lostItems", label: "Lost Items" },
+  { key: "foundItems", label: "Found Item Reports" },
+  { key: "itemClaims", label: "Item Claims & Payouts" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -121,6 +174,9 @@ export default function AdminDashboard() {
     notes: data.pendingNotes.length,
     flags: data.openFlags.length,
     all: data.allPersons.length,
+    lostItems: data.pendingLostItems.length,
+    foundItems: data.pendingFoundItemReports.length,
+    itemClaims: data.pendingItemClaims.length + data.payoutsOwed.length,
   };
 
   return (
@@ -155,6 +211,11 @@ export default function AdminDashboard() {
         {tab === "notes" && <PendingNotes notes={data.pendingNotes} onChange={load} />}
         {tab === "flags" && <OpenFlags flags={data.openFlags} onChange={load} />}
         {tab === "all" && <AllPersons persons={data.allPersons} onChange={load} />}
+        {tab === "lostItems" && <PendingLostItems items={data.pendingLostItems} onChange={load} />}
+        {tab === "foundItems" && <PendingFoundItemReports reports={data.pendingFoundItemReports} onChange={load} />}
+        {tab === "itemClaims" && (
+          <ItemClaimsAndPayouts claims={data.pendingItemClaims} payouts={data.payoutsOwed} onChange={load} />
+        )}
       </div>
     </div>
   );
@@ -397,6 +458,212 @@ function OpenFlags({ flags, onChange }: { flags: Flag[]; onChange: () => void })
         </li>
       ))}
     </ul>
+  );
+}
+
+function PendingLostItems({ items, onChange }: { items: LostItem[]; onChange: () => void }) {
+  async function moderate(id: string, action: "approve" | "reject") {
+    await fetch(`/api/admin/lost-items/${id}/moderate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    onChange();
+  }
+
+  if (items.length === 0) return <Empty text="No pending lost-item reports." />;
+
+  return (
+    <ul className="flex flex-col gap-3">
+      {items.map((item) => {
+        const feePaid = item.payments.some((p) => p.status === "PAID");
+        return (
+          <li key={item.id} className="rounded border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="font-semibold">
+                  {item.itemName} <span className="font-normal text-[var(--muted)]">({item.category})</span>
+                </p>
+                <p className="text-sm text-[var(--muted)]">
+                  {item.lastSeenLocation} {item.lastSeenDate && `· ${format(new Date(item.lastSeenDate), "MMM d, yyyy")}`}
+                </p>
+                {item.description && <p className="mt-1 text-sm">{item.description}</p>}
+                {item.rewardAmountNpr != null && item.rewardAmountNpr > 0 && (
+                  <p className="mt-1 text-sm font-medium text-[var(--status-found-fg)]">
+                    Reward offered: Rs {item.rewardAmountNpr}
+                  </p>
+                )}
+                {item.contactInfo && <p className="mt-1 text-xs text-[var(--muted)]">Contact: {item.contactInfo}</p>}
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  Report fee: {feePaid ? "Paid" : "Not paid yet"} · Submitted{" "}
+                  {format(new Date(item.createdAt), "MMM d, yyyy p")}
+                </p>
+              </div>
+              {item.photoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={item.photoUrl} alt={item.itemName} className="h-20 w-20 rounded object-cover" />
+              )}
+            </div>
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={() => moderate(item.id, "approve")}
+                disabled={!feePaid}
+                className="btn-approve disabled:opacity-40"
+                title={feePaid ? undefined : `Waiting on the NPR ${REPORT_FEE_NPR} report fee payment`}
+              >
+                Approve
+              </button>
+              <button onClick={() => moderate(item.id, "reject")} className="btn-reject">
+                Reject
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PendingFoundItemReports({ reports, onChange }: { reports: FoundItemReport[]; onChange: () => void }) {
+  async function moderate(id: string, action: "approve" | "reject") {
+    await fetch(`/api/admin/found-item-reports/${id}/moderate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    onChange();
+  }
+
+  if (reports.length === 0) return <Empty text="No pending found-item reports." />;
+
+  return (
+    <ul className="flex flex-col gap-3">
+      {reports.map((r) => (
+        <li key={r.id} className="rounded border border-[var(--border)] bg-[var(--surface)] p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">
+                {r.itemName || "(unnamed item)"} {r.category && <span className="font-normal text-[var(--muted)]">({r.category})</span>}
+              </p>
+              <p className="text-sm text-[var(--muted)]">{r.foundLocation}</p>
+              {r.description && <p className="mt-1 text-sm">{r.description}</p>}
+              {r.contactInfo && <p className="mt-1 text-xs text-[var(--muted)]">Contact: {r.contactInfo}</p>}
+              {r.linkedLostItem && (
+                <p className="mt-1 text-xs text-[var(--accent)]">Claims to match: {r.linkedLostItem.itemName}</p>
+              )}
+            </div>
+            {r.photoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={r.photoUrl} alt="Found item evidence" className="h-20 w-20 rounded object-cover" />
+            )}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button onClick={() => moderate(r.id, "approve")} className="btn-approve">
+              Approve
+            </button>
+            <button onClick={() => moderate(r.id, "reject")} className="btn-reject">
+              Reject
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ItemClaimsAndPayouts({
+  claims,
+  payouts,
+  onChange,
+}: {
+  claims: ItemClaim[];
+  payouts: PayoutOwed[];
+  onChange: () => void;
+}) {
+  async function act(id: string, action: "force-verify" | "reject") {
+    await fetch(`/api/admin/item-claims/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    onChange();
+  }
+
+  async function markPaid(id: string) {
+    await fetch(`/api/admin/item-payments/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "mark-finder-paid" }),
+    });
+    onChange();
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="font-semibold">Claims awaiting the reporter&apos;s confirmation</h2>
+        {claims.length === 0 ? (
+          <Empty text="No claims awaiting verification." />
+        ) : (
+          <ul className="mt-2 flex flex-col gap-3">
+            {claims.map((c) => (
+              <li key={c.id} className="rounded border border-[var(--border)] bg-[var(--surface)] p-4">
+                <p className="text-sm">
+                  <span className="font-medium">{c.lostItem.itemName}</span> — claimed found by report{" "}
+                  <span className="font-medium">{c.foundReport.itemName || c.foundReport.id}</span>
+                </p>
+                {c.lostItem.rewardAmountNpr != null && c.lostItem.rewardAmountNpr > 0 && (
+                  <p className="mt-1 text-xs text-[var(--status-found-fg)]">
+                    Reward offered: Rs {c.lostItem.rewardAmountNpr}
+                  </p>
+                )}
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  Submitted {format(new Date(c.createdAt), "MMM d, yyyy p")}. Normally verified by the
+                  reporter via their private link — use these only for support cases.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button onClick={() => act(c.id, "force-verify")} className="btn-approve">
+                    Force verify → mark returned
+                  </button>
+                  <button onClick={() => act(c.id, "reject")} className="btn-reject">
+                    Reject claim
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <h2 className="font-semibold">Finder payouts owed (manual — Stripe can&apos;t pay out to Nepal)</h2>
+        {payouts.length === 0 ? (
+          <Empty text="No payouts currently owed." />
+        ) : (
+          <ul className="mt-2 flex flex-col gap-3">
+            {payouts.map((p) => (
+              <li key={p.id} className="rounded border border-[var(--border)] bg-[var(--surface)] p-4">
+                <p className="text-sm font-medium">{p.lostItem?.itemName}</p>
+                <p className="mt-1 text-sm">
+                  Reward Rs {p.amountNpr} → platform Rs {p.platformFeeNpr} → finder owed Rs{" "}
+                  {p.finderPayoutNpr}
+                </p>
+                {p.itemClaim?.foundReport.contactInfo && (
+                  <p className="mt-1 text-xs text-[var(--muted)]">
+                    Finder contact: {p.itemClaim.foundReport.contactInfo}
+                  </p>
+                )}
+                <div className="mt-3">
+                  <button onClick={() => markPaid(p.id)} className="btn-approve">
+                    Mark finder paid
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 

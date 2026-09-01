@@ -2,8 +2,11 @@
 // development. All seeded people are clearly marked isDemo: true and use
 // placeholder avatar images — never real individuals.
 import "dotenv/config";
+import { randomBytes } from "node:crypto";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { extractFaceDescriptor } from "../src/lib/face-matching.ts";
+import { extractItemImageEmbedding } from "../src/lib/item-image-matching.ts";
+import { REPORT_FEE_NPR } from "../src/lib/item-fees.ts";
 
 const prisma = new PrismaClient();
 
@@ -14,6 +17,17 @@ async function fetchFaceDescriptor(photoUrl: string): Promise<number[] | undefin
     return await extractFaceDescriptor(buffer);
   } catch (err) {
     console.warn(`  could not compute face descriptor for ${photoUrl}:`, (err as Error).message);
+    return undefined;
+  }
+}
+
+async function fetchItemImageEmbedding(photoUrl: string): Promise<number[] | undefined> {
+  try {
+    const res = await fetch(photoUrl);
+    const buffer = Buffer.from(await res.arrayBuffer());
+    return await extractItemImageEmbedding(buffer);
+  } catch (err) {
+    console.warn(`  could not compute image embedding for ${photoUrl}:`, (err as Error).message);
     return undefined;
   }
 }
@@ -296,6 +310,113 @@ const DEMO_PENDING_PEOPLE = [
   },
 ];
 
+// Demo lost-item reports for the items side of the platform, each with a
+// different reward amount. isDemo: true and clearly placeholder contact
+// details — never real submissions.
+const DEMO_LOST_ITEMS = [
+  {
+    itemName: "Black Leather Wallet",
+    category: "Wallet/Purse",
+    color: "Black",
+    description: "Black leather bifold wallet with a citizenship card and a few bank cards inside.",
+    photoUrl: "https://loremflickr.com/400/300/wallet?lock=101",
+    lastSeenLocation: "Ratna Park, Kathmandu, Nepal",
+    lastSeenDate: new Date("2026-08-24"),
+    rewardAmountNpr: 200,
+  },
+  {
+    itemName: "Samsung Galaxy Phone",
+    category: "Mobile Phone",
+    color: "Blue",
+    description: "Blue Samsung Galaxy smartphone with a cracked screen protector, in a clear case.",
+    photoUrl: "https://loremflickr.com/400/300/smartphone?lock=102",
+    lastSeenLocation: "Lakeside, Pokhara, Nepal",
+    lastSeenDate: new Date("2026-08-26"),
+    rewardAmountNpr: 1500,
+  },
+  {
+    itemName: "College Laptop Bag",
+    category: "Bag",
+    color: "Grey",
+    description: "Grey canvas laptop bag with a college ID card and notebooks inside.",
+    photoUrl: "https://loremflickr.com/400/300/backpack?lock=103",
+    lastSeenLocation: "Patan Dhoka, Lalitpur, Nepal",
+    lastSeenDate: new Date("2026-08-27"),
+    rewardAmountNpr: 500,
+  },
+  {
+    itemName: "Gold Wedding Ring",
+    category: "Jewelry",
+    color: "Gold",
+    description: "Plain gold wedding band with a small engraving inside the band.",
+    photoUrl: "https://loremflickr.com/400/300/jewelry?lock=104",
+    lastSeenLocation: "New Road, Kathmandu, Nepal",
+    lastSeenDate: new Date("2026-08-20"),
+    rewardAmountNpr: 10000,
+  },
+  {
+    itemName: "Mountain Bicycle",
+    category: "Bicycle/Vehicle",
+    color: "Red",
+    description: "Red mountain bicycle with a black frame bag, last locked outside a tea shop.",
+    photoUrl: "https://loremflickr.com/400/300/bicycle?lock=105",
+    lastSeenLocation: "Boudha, Kathmandu, Nepal",
+    lastSeenDate: new Date("2026-08-22"),
+    rewardAmountNpr: 5000,
+  },
+];
+
+async function seedLostItems() {
+  for (const item of DEMO_LOST_ITEMS) {
+    const existing = await prisma.lostItem.findFirst({ where: { itemName: item.itemName, isDemo: true } });
+    if (existing) {
+      if (!existing.photoUrl) {
+        const imageEmbedding = await fetchItemImageEmbedding(item.photoUrl);
+        await prisma.lostItem.update({
+          where: { id: existing.id },
+          data: { photoUrl: item.photoUrl, imageEmbedding },
+        });
+        console.log(`  backfilled photo: ${item.itemName}`);
+      } else {
+        console.log(`  skip (exists): ${item.itemName}`);
+      }
+      continue;
+    }
+
+    const imageEmbedding = await fetchItemImageEmbedding(item.photoUrl);
+
+    const created = await prisma.lostItem.create({
+      data: {
+        itemName: item.itemName,
+        category: item.category,
+        color: item.color,
+        description: item.description,
+        photoUrl: item.photoUrl,
+        imageEmbedding,
+        lastSeenLocation: item.lastSeenLocation,
+        lastSeenDate: item.lastSeenDate,
+        rewardAmountNpr: item.rewardAmountNpr,
+        contactInfo: "demo-contact@harayeko.org (demo record)",
+        status: "LOST",
+        moderationStatus: "APPROVED",
+        isDemo: true,
+        verificationToken: randomBytes(24).toString("base64url"),
+        payments: {
+          create: {
+            kind: "REPORT_FEE",
+            amountNpr: REPORT_FEE_NPR,
+            platformFeeNpr: REPORT_FEE_NPR,
+            status: "PAID",
+            stripeCheckoutSessionId: `demo-seed-${randomBytes(8).toString("hex")}`,
+          },
+        },
+      },
+    });
+
+    console.log(`  created: ${created.itemName} (reward Rs ${item.rewardAmountNpr})`);
+  }
+}
+
 async function seedPending() {
   for (const person of DEMO_PENDING_PEOPLE) {
     const existing = await prisma.person.findFirst({ where: { fullName: person.fullName } });
@@ -386,6 +507,9 @@ async function main() {
 
   console.log("Seeding pending (hidden from public site) demo data…");
   await seedPending();
+
+  console.log("Seeding demo lost items…");
+  await seedLostItems();
 
   console.log("Done.");
 }

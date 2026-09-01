@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Match = {
   personId: string;
@@ -19,6 +19,15 @@ export default function ImageSearchButton() {
   const [error, setError] = useState<string | null>(null);
   const [noFaceDetected, setNoFaceDetected] = useState(false);
   const [matches, setMatches] = useState<Match[] | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open]);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     setFile(e.target.files?.[0] ?? null);
@@ -119,63 +128,83 @@ export default function ImageSearchButton() {
       </div>
 
       {open && (
-        <div className="absolute right-0 z-20 mt-2 w-80 rounded border border-[var(--border)] bg-[var(--surface)] p-3 shadow-lg">
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-sm font-semibold">
-              Photo search results
-              <span className="block text-xs font-normal text-[var(--muted)]">फोटो खोज परिणामहरू</span>
-            </p>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[80vh] w-full max-w-md flex-col rounded border border-[var(--border)] bg-[var(--surface)] p-4 shadow-xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-sm font-semibold">
+                Photo search results
+                <span className="block text-xs font-normal text-[var(--muted)]">फोटो खोज परिणामहरू</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+                className="text-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {loading && <p className="text-sm text-[var(--muted)]">Searching… / खोज्दै...</p>}
+
+              {!loading && error && <p className="text-sm text-[var(--status-deceased-fg)]">{error}</p>}
+
+              {!loading && !error && noFaceDetected && (
+                <p className="text-sm text-[var(--muted)]">
+                  No face could be detected in that photo.
+                  <br />
+                  त्यो फोटोमा अनुहार पत्ता लगाउन सकिएन।
+                </p>
+              )}
+
+              {!loading && !error && !noFaceDetected && matches && matches.length === 0 && (
+                <p className="text-sm text-[var(--muted)]">
+                  No matches found. / कुनै मिलान भेटिएन।
+                </p>
+              )}
+
+              {!loading && matches && matches.length > 0 && (
+                <ul className="flex flex-col gap-2">
+                  {matches.map((m) => (
+                    <li key={m.personId}>
+                      <Link
+                        href={`/person/${m.personId}`}
+                        onClick={() => setOpen(false)}
+                        className="flex items-center gap-3 rounded border border-[var(--border)] p-2 hover:border-[var(--accent)]"
+                      >
+                        {m.photoUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={m.photoUrl} alt={m.fullName} className="h-12 w-12 rounded object-cover" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-[var(--accent)]">{m.fullName}</p>
+                          <p className="text-xs text-[var(--muted)]">{m.status}</p>
+                        </div>
+                        <span className="shrink-0 text-xs font-semibold">{m.similarity}%</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Close"
-              className="text-[var(--muted)] hover:text-[var(--foreground)]"
+              className="mt-3 shrink-0 rounded border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--foreground)] hover:border-[var(--accent)]"
             >
-              ✕
+              Cancel / रद्द गर्नुहोस्
             </button>
           </div>
-
-          {loading && <p className="text-sm text-[var(--muted)]">Searching… / खोज्दै...</p>}
-
-          {!loading && error && <p className="text-sm text-[var(--status-deceased-fg)]">{error}</p>}
-
-          {!loading && !error && noFaceDetected && (
-            <p className="text-sm text-[var(--muted)]">
-              No face could be detected in that photo.
-              <br />
-              त्यो फोटोमा अनुहार पत्ता लगाउन सकिएन।
-            </p>
-          )}
-
-          {!loading && !error && !noFaceDetected && matches && matches.length === 0 && (
-            <p className="text-sm text-[var(--muted)]">
-              No matches found. / कुनै मिलान भेटिएन।
-            </p>
-          )}
-
-          {!loading && matches && matches.length > 0 && (
-            <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
-              {matches.map((m) => (
-                <li key={m.personId}>
-                  <Link
-                    href={`/person/${m.personId}`}
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-3 rounded border border-[var(--border)] p-2 hover:border-[var(--accent)]"
-                  >
-                    {m.photoUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={m.photoUrl} alt={m.fullName} className="h-12 w-12 rounded object-cover" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-[var(--accent)]">{m.fullName}</p>
-                      <p className="text-xs text-[var(--muted)]">{m.status}</p>
-                    </div>
-                    <span className="shrink-0 text-xs font-semibold">{m.similarity}%</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       )}
     </div>

@@ -46,6 +46,11 @@ next-env.d.ts
 /public/uploads
 /public/models
 
+# Claude Code local tooling (agents, installed skills, skills lockfile)
+/.agents
+/.claude
+/skills-lock.json
+
 
 .vercel
 .env*
